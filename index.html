@@ -395,6 +395,26 @@
   }
   @media (prefers-reduced-motion:reduce){ .topc-slide,.tf i::after{transition:none;} }
 
+  .fly-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:4px 0 10px;}
+  .fly-head small{font-size:12px; color:var(--ink-faint);}
+  .fly-track{display:flex; gap:16px; overflow-x:auto; scroll-snap-type:x mandatory; padding:6px 2px 18px; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--border) transparent; outline:none;}
+  .fly-track::-webkit-scrollbar{height:8px;} .fly-track::-webkit-scrollbar-thumb{background:var(--border); border-radius:8px;}
+  .fly{flex:0 0 min(300px,82%); scroll-snap-align:start; display:flex; flex-direction:column; border-radius:14px; overflow:hidden; background:var(--card); border:1px solid var(--border); transition:transform .2s ease, border-color .2s ease;}
+  .fly:hover{transform:translateY(-2px); border-color:hsl(var(--h) 70% 60%);}
+  .fly-top{position:relative; padding:16px 18px 14px; background:linear-gradient(150deg, hsl(var(--h) 65% 32%), hsl(calc(var(--h) + 40) 60% 18%)); min-height:112px; display:flex; flex-direction:column; justify-content:flex-end; gap:6px;}
+  .fly-date{position:absolute; top:12px; right:14px; text-align:center; background:rgba(0,0,0,.35); border-radius:10px; padding:5px 9px; line-height:1.1; color:#fff;}
+  .fly-date b{display:block; font-size:20px; letter-spacing:-.02em;} .fly-date small{font-size:10px; opacity:.8;}
+  .fly-name{margin:0; font-size:17px; font-weight:700; line-height:1.4; color:#fff; max-width:calc(100% - 64px);}
+  .fly-period{font-size:11.5px; color:rgba(255,255,255,.78);}
+  .fly-badge{align-self:flex-start; font-size:10.5px; font-weight:700; padding:2px 9px; border-radius:20px; background:rgba(255,255,255,.16); color:#fff;}
+  .fly-badge.ng{background:rgba(255,92,92,.28);} .fly-badge.empty{background:rgba(0,0,0,.3); color:rgba(255,255,255,.75);}
+  .fly-body{padding:14px 18px 16px; display:flex; flex-direction:column; gap:10px; flex:1;}
+  .fly-sec h4{margin:0 0 4px; font-size:11px; letter-spacing:.12em; color:hsl(var(--h) 70% 70%);}
+  .fly-sec p{margin:0; font-size:12.5px; line-height:1.75; color:var(--ink-soft); display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden;}
+  .fly.open .fly-sec p{-webkit-line-clamp:unset; display:block;}
+  .fly-more{margin-top:auto; align-self:flex-start; background:none; border:0; padding:0; font-size:12px; color:var(--accent-cyan); cursor:pointer; font-family:inherit;}
+  @media (prefers-reduced-motion:reduce){ .fly{transition:none;} .fly-track{scroll-behavior:auto;} }
+
   .login-box{max-width:420px; margin:60px auto; padding:26px; background:var(--card); border:1px solid var(--border); border-radius:12px;}
   .login-box h2{margin:0 0 8px; font-size:17px;}
   .login-box p{margin:0 0 14px; font-size:12.5px; color:var(--ink-soft); line-height:1.7;}
@@ -551,6 +571,10 @@ document.body.addEventListener('click', (e)=>{
     render(true);
     return;
   }
+  const flyMore = e.target.closest('.fly-more');
+  if(flyMore){ const card = flyMore.closest('.fly'); const op = card.classList.toggle('open'); flyMore.textContent = op ? '閉じる' : '全文を見る'; return; }
+  const flyNav = e.target.closest('#flyPrev, #flyNext');
+  if(flyNav){ const t = document.getElementById('flyTrack'); if(t){ const card = t.querySelector('.fly'); const w = card ? card.offsetWidth + 16 : 300; t.scrollBy({left: flyNav.id==='flyNext' ? w : -w, behavior:'smooth'}); } return; }
   const gakuTab = e.target.closest('.gaku-tab');
   if(gakuTab){ gakuchikaIndex = parseInt(gakuTab.dataset.idx); updateGakuchika(); return; }
 
@@ -1139,18 +1163,35 @@ function updateCompanyList(){
   if(dirBtn) dirBtn.textContent = sort.dir==='asc' ? '昇順 ▲' : '降順 ▼';
 }
 
+function internFlyers(list){
+  const sorted = list.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return sorted.map(i=>{
+    let h = 0; for(const ch of (i.company||'')) h = (h*31 + ch.codePointAt(0)) % 360;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(i.date||'');
+    const date = m ? `<div class="fly-date"><b>${+m[2]}/${+m[3]}</b><small>${m[1]}</small></div>` : '';
+    const lr = i.learning || '';
+    const badge = /不合格|見送り/.test(lr) ? '<span class="fly-badge ng">選考見送り</span>'
+      : (lr ? '<span class="fly-badge">学びあり</span>' : '<span class="fly-badge empty">学び 未記入</span>');
+    const long = (i.content||'').length + lr.length > 160;
+    return `<article class="fly" style="--h:${h}">
+      <div class="fly-top">${date}${badge}<h3 class="fly-name">${esc(i.company)}</h3>${i.period?`<span class="fly-period">${esc(i.period)}</span>`:''}</div>
+      <div class="fly-body">
+        <div class="fly-sec"><h4>内容</h4><p>${i.content ? nl2br(i.content) : '<span class="muted">未記入</span>'}</p></div>
+        <div class="fly-sec"><h4>学び</h4><p>${lr ? nl2br(lr) : '<span class="muted">未記入</span>'}</p></div>
+        ${long ? '<button type="button" class="fly-more">全文を見る</button>' : ''}
+      </div></article>`;
+  }).join('');
+}
+
 function renderIntern(){
   const list = data.interns || [];
   const mypages = (data.companies||[]).filter(c=>c.mypageUrl);
   return `
   <div class="section-head"><h1>インターン</h1><p>参加したインターンの内容と学び</p></div>
-  ${list.length===0 ? '<div class="empty">まだ登録なし</div>' : list.map(i=>`
-    <div class="card">
-      <h3>${esc(i.company)} <span class="muted" style="font-weight:400; font-size:13px;">${esc(i.period)}${i.date?' ／ '+esc(i.date):''}</span></h3>
-      <p class="body"><strong>内容：</strong>${nl2br(i.content)}</p>
-      <p class="body"><strong>学び：</strong>${nl2br(i.learning)}</p>
-    </div>
-  `).join('')}
+  ${list.length===0 ? '<div class="empty">まだ登録なし</div>' : `
+  <div class="fly-head"><small>${list.length}件・新しい順（横にスクロール）</small>
+    <div class="topc-ctrl"><button type="button" id="flyPrev" aria-label="前へ">‹</button><button type="button" id="flyNext" aria-label="次へ">›</button></div></div>
+  <div class="fly-track" id="flyTrack" tabindex="0">${internFlyers(list)}</div>`}
 
   <h3 style="font-size:16px; font-weight:700; color:var(--ink); margin-top:30px; letter-spacing:-0.01em;">マイページ一覧</h3>
   ${mypages.length===0 ? '<div class="empty">登録済みのマイページはまだなし</div>' : `
