@@ -1117,6 +1117,7 @@ function rankBreakdownHtml(c){
     `総合 ${Number(c.score).toFixed(2)}点（基本 ${Number(c.scoreBase).toFixed(2)}点）`,
     esc(c.scoreBreakdown||''),
     adjTxt,
+    (Number(c.scorePersonalAdj)||0) ? `本人指定・選考結果の調整 ${c.scorePersonalAdj>0?'+':''}${c.scorePersonalAdj}点（${esc(c.scorePersonalReason||'')}）` : '',
     c.scoreNote ? '暫定：'+esc(c.scoreNote) : '',
     `見直し日 ${esc(c.scoreUpdatedAt||'')}`
   ].filter(Boolean).join('<br>');
