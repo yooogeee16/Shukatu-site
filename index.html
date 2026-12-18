@@ -90,6 +90,25 @@
   }
   /* --- 企業一覧：カード形式（PC/スマホ共通） --- */
   .co-list{display:flex; flex-direction:column; gap:14px;}
+  .co-card{--rk:#6b7280;}
+  .co-card.rk-SSS{--rk:#ffd54a;} .co-card.rk-SS{--rk:#ff7ab6;} .co-card.rk-S{--rk:#ff9f43;} .co-card.rk-A{--rk:#7ee787;} .co-card.rk-B{--rk:#4cc9f0;} .co-card.rk-C{--rk:#9aa4b2;} .co-card.rk-D{--rk:#6b7280;}
+  .co-card[class*="rk-"]{border-left:4px solid var(--rk);}
+  .rank-badge{display:inline-flex; align-items:center; justify-content:center; min-width:46px; height:30px; padding:0 9px; border-radius:8px; font-weight:800; font-size:15px; letter-spacing:.02em; color:#0d0f12; background:var(--rk); margin-right:8px; vertical-align:middle;}
+  .co-card.rk-SSS .rank-badge{background:linear-gradient(135deg,#fff3b0,#ffd54a 45%,#f5a623); box-shadow:0 0 14px rgba(255,213,74,.55);}
+  .co-card.rk-SS .rank-badge{background:linear-gradient(135deg,#ffb3d6,#ff7ab6);}
+  .co-card.rk-D .rank-badge,.co-card.rk-C .rank-badge{color:#e8edf2;}
+  .co-card.rk-D .rank-badge{background:#4b5563;}
+  .co-score{font-size:12px; color:var(--ink-faint); margin-left:6px; font-weight:600;}
+  .co-top{display:block; width:100%; text-align:left; background:none; border:0; padding:0; margin:0; color:inherit; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent;}
+  .co-chev{display:inline-block; margin-left:8px; color:var(--ink-faint); transition:transform .32s cubic-bezier(.4,0,.2,1);}
+  .co-card.open .co-chev{transform:rotate(180deg);}
+  .co-card .co-detail-wrap .qa-inner{opacity:0; transition:opacity .28s ease .05s;}
+  .co-card.open .co-detail-wrap .qa-inner{opacity:1;}
+  .co-card.open{box-shadow:0 6px 24px rgba(0,0,0,.35);}
+  .co-extra{margin-top:12px;}
+  .co-link-btn{display:inline-block; margin-top:12px; padding:8px 12px; border:1px solid var(--border-soft); border-radius:8px; color:var(--accent-cyan); font-size:13px; text-decoration:none;}
+  .rk-policy{margin:0 0 14px;}
+  @media (prefers-reduced-motion:reduce){ .co-chev,.co-card .co-detail-wrap .qa-inner{transition:none;} }
   .co-group-title{font-size:11.5px; font-weight:700; color:var(--accent-lime); letter-spacing:0.06em; margin:6px 0 -2px;}
   .co-card{
     background:var(--card); border:1px solid var(--border-soft); border-radius:12px; padding:18px 20px;
@@ -483,7 +502,7 @@ let currentTab = 'feed';
 let feedFilter = 'all';
 let feedData = null;
 let feedLoadError = false;
-let sort = { key:'name', dir:'desc' };
+let sort = { key:'score', dir:'desc' };
 let prVariantIndex = 0;
 let gakuchikaIndex = 0;
 let interviewIndex = 0;
@@ -606,11 +625,13 @@ document.body.addEventListener('click', (e)=>{
     qaQ.classList.toggle('open', isOpen);
     return;
   }
-  const coToggle = e.target.closest('.co-toggle');
-  if(coToggle){
-    const wrap = coToggle.nextElementSibling;
+  const coTop = e.target.closest('.co-top');
+  if(coTop){
+    const card = coTop.closest('.co-card');
+    const wrap = coTop.nextElementSibling;
     const isOpen = wrap.classList.toggle('open');
-    coToggle.textContent = isOpen ? '企業研究を閉じる ▴' : '企業研究を見る ▾';
+    card.classList.toggle('open', isOpen);
+    coTop.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     return;
   }
 });
@@ -1057,6 +1078,7 @@ function renderIndustry(){
 
 const STATUS_LABEL = {};
 const COL_DEFS = [
+  {key:'score', label:'総合スコア（ランク）', type:'num'},
   {key:'name', label:'企業名', type:'text'},
   {key:'industry', label:'業界', type:'text'},
   {key:'location', label:'本拠地', type:'text'},
@@ -1087,30 +1109,46 @@ function statusPill(status){
 function coDetailRow(label, text){
   return `<div class="co-detail-row"><span class="co-detail-label">${esc(label)}</span><p>${text ? nl2br(text) : '<span class="muted">未調査</span>'}</p></div>`;
 }
+function rankBreakdownHtml(c){
+  if(!c.rank) return '';
+  const adj = Number(c.scoreAdj)||0;
+  const adjTxt = adj ? `将来性の加減点 ${adj>0?'+':''}${adj}点（${esc(c.scoreAdjReason||'')}）` : '将来性の加減点 0点';
+  const body = [
+    `総合 ${Number(c.score).toFixed(2)}点（基本 ${Number(c.scoreBase).toFixed(2)}点）`,
+    esc(c.scoreBreakdown||''),
+    adjTxt,
+    c.scoreNote ? '暫定：'+esc(c.scoreNote) : '',
+    `見直し日 ${esc(c.scoreUpdatedAt||'')}`
+  ].filter(Boolean).join('<br>');
+  return `<div class="co-detail-row"><span class="co-detail-label">ランクの根拠</span><p>${body}</p></div>`;
+}
 function companyCard(c){
   const salaryHigh = c.salaryStart && Number(c.salaryStart) >= 280000;
   const osakaHQ = c.location && c.location.includes('大阪');
   const holidaysHigh = c.holidays && Number(c.holidays) >= 122;
   const annualSalaryHigh = c.annualSalary && Number(c.annualSalary) >= 800;
   const r = c.research || {};
+  const rk = c.rank ? String(c.rank) : '';
+  const badge = rk ? `<span class="rank-badge" title="総合スコア ${Number(c.score).toFixed(2)}">${esc(rk)}</span>` : (c.favorite ? '<span class="fav-star">★</span> ' : '');
   return `
-  <div class="co-card ${c.favorite ? 'co-fav' : ''}">
-    <div class="co-head">
-      <div class="co-name">
-        ${c.favorite ? '<span class="fav-star">★</span> ' : ''}${c.careerUrl ? `<a class="company-link" href="${esc(c.careerUrl)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}
+  <div class="co-card ${c.favorite ? 'co-fav' : ''} ${rk ? 'rk-'+esc(rk) : ''}">
+    <button type="button" class="co-top" aria-expanded="false">
+      <div class="co-head">
+        <div class="co-name">${badge}${esc(c.name)}${rk ? `<span class="co-score">${Number(c.score).toFixed(2)}</span>` : ''}</div>
+        <span>${statusPill(c.status)}<span class="co-chev">▾</span></span>
       </div>
-      ${statusPill(c.status)}
-    </div>
-    <div class="co-sub">${esc(c.industry)}${(c.industry && c.location) ? ' ・ ' : ''}<span class="${osakaHQ ? 'co-hl-text' : ''}">${esc(c.location)}</span></div>
-    <div class="co-stats">
-      <div class="co-stat ${salaryHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.salaryStart ? Number(c.salaryStart).toLocaleString() : '—'}</span><span class="co-stat-l">初任給(円/月)</span></div>
-      <div class="co-stat ${annualSalaryHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.annualSalary ? Number(c.annualSalary).toLocaleString() : '—'}</span><span class="co-stat-l">平均年収(万円)</span></div>
-      <div class="co-stat"><span class="co-stat-v">${c.avgAge || '—'}</span><span class="co-stat-l">平均年齢(歳)</span></div>
-      <div class="co-stat ${holidaysHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.holidays || '—'}</span><span class="co-stat-l">年間休日(日)</span></div>
-    </div>
-    <button type="button" class="co-toggle">企業研究を見る ▾</button>
+      <div class="co-sub">${esc(c.industry)}${(c.industry && c.location) ? ' ・ ' : ''}<span class="${osakaHQ ? 'co-hl-text' : ''}">${esc(c.location)}</span></div>
+    </button>
     <div class="qa-wrap co-detail-wrap"><div class="qa-inner">
+      <div class="co-stats co-extra">
+        <div class="co-stat ${salaryHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.salaryStart ? Number(c.salaryStart).toLocaleString() : '—'}</span><span class="co-stat-l">初任給(円/月)</span></div>
+        <div class="co-stat ${annualSalaryHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.annualSalary ? Number(c.annualSalary).toLocaleString() : '—'}</span><span class="co-stat-l">平均年収(万円)</span></div>
+        <div class="co-stat"><span class="co-stat-v">${c.avgAge || '—'}</span><span class="co-stat-l">平均年齢(歳)</span></div>
+        <div class="co-stat ${holidaysHigh ? 'co-hl-box' : ''}"><span class="co-stat-v">${c.holidays || '—'}</span><span class="co-stat-l">年間休日(日)</span></div>
+      </div>
+      ${c.careerUrl ? `<a class="co-link-btn" href="${esc(c.careerUrl)}" target="_blank" rel="noopener">採用ページを開く ↗</a>` : ''}
       <div class="co-detail">
+        ${rankBreakdownHtml(c)}
         ${coDetailRow('休日内訳', c.holidayDetail)}
         ${coDetailRow('企業理念', r.philosophy)}
         ${coDetailRow('強み（他社比較・顧客と売り方）', r.strengths)}
@@ -1129,6 +1167,7 @@ function companyCardsHtml(){
   const favs = sortCompanies(all.filter(c=>c.favorite));
   const rest = sortCompanies(all.filter(c=>!c.favorite));
   if(!all.length) return '<div class="empty">まだ企業が登録されてない</div>';
+  if(sort.key==='score') return sortCompanies(all).map(companyCard).join('');
   let html = '';
   if(favs.length){
     html += `<div class="co-group-title">★ お気に入り</div>`;
@@ -1138,9 +1177,14 @@ function companyCardsHtml(){
   html += rest.map(companyCard).join('');
   return html;
 }
+function rankPolicyHtml(){
+  const rp = data.rankPolicy; if(!rp) return '';
+  return `<div class="qa-pair rk-policy"><button type="button" class="qa-q">ランクの基準と見直し（${esc(rp.updatedAt||'')}更新・次回 ${esc(rp.nextReview||'')}）</button><div class="qa-wrap"><div class="qa-inner"><div class="a">${esc(rp.thresholds||'')}<br><br>${nl2br(rp.rubric||'')}</div></div></div></div>`;
+}
 function renderCompany(){
   return `
-  <div class="section-head"><h1>企業一覧</h1><p>並び替えて比較。カードを開くと企業研究の詳細が見れる</p></div>
+  <div class="section-head"><h1>企業一覧</h1><p>ランク順に並べてある。タップで開くと企業研究の詳細が見れる</p></div>
+  ${rankPolicyHtml()}
   <div class="sort-bar">
     <select id="sortKeySelect">
       ${COL_DEFS.map(c=>`<option value="${c.key}" ${sort.key===c.key?'selected':''}>${c.label}</option>`).join('')}
